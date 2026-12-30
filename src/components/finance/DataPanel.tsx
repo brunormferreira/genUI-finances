@@ -17,7 +17,9 @@ import type { Transaction } from '@/lib/finance/schema';
 import {
   addTransactions,
   clearTransactions,
+  getTransactionsSnapshot,
   loadSeedTransactions,
+  replaceTransactions,
 } from '@/lib/finance/store';
 import { formatMonthLabel } from '@/lib/format';
 import { TransactionForm } from './TransactionForm';
@@ -27,6 +29,12 @@ type Feedback = {
   type: 'success' | 'error';
   message: string;
   details?: string[];
+};
+
+type UndoAction = {
+  previous: Transaction[];
+  /** Referência do store logo após a ação; se mudar, o desfazer expira. */
+  after: Transaction[];
 };
 
 const toggleClass =
@@ -65,9 +73,13 @@ function Stat({
 
 export function DataPanel({ transactions }: { transactions: Transaction[] }) {
   const [feedback, setFeedback] = useState<Feedback | null>(null);
+  const [undo, setUndo] = useState<UndoAction | null>(null);
   const [showForm, setShowForm] = useState(false);
   const [showList, setShowList] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  // O desfazer só vale enquanto os dados forem exatamente os da ação original.
+  const canUndo = undo !== null && transactions === undo.after;
 
   const { categorias, contasComDados, periodo } = getDataContext(transactions);
   const startMonth = periodo?.de.slice(0, 7);
@@ -80,16 +92,42 @@ export function DataPanel({ transactions }: { transactions: Transaction[] }) {
         : `${formatMonthLabel(startMonth)} – ${formatMonthLabel(endMonth)}`;
 
   function handleLoadSeed() {
+    const previous = getTransactionsSnapshot();
     const count = loadSeedTransactions();
+
+    if (previous.length > 0) {
+      setUndo({ previous, after: getTransactionsSnapshot() });
+    } else {
+      setUndo(null);
+    }
+
     setFeedback({
       type: 'success',
-      message: `${count} transações de exemplo carregadas (substituíram os dados anteriores).`,
+      message:
+        previous.length > 0
+          ? `${count} transações de exemplo carregadas (substituíram as ${previous.length} anteriores).`
+          : `${count} transações de exemplo carregadas.`,
     });
   }
 
   function handleClear() {
+    const previous = getTransactionsSnapshot();
     clearTransactions();
-    setFeedback({ type: 'success', message: 'Dados removidos deste navegador.' });
+    setUndo({ previous, after: getTransactionsSnapshot() });
+    setFeedback({
+      type: 'success',
+      message: `${previous.length} transação(ões) removida(s) deste navegador.`,
+    });
+  }
+
+  function handleUndo() {
+    if (!canUndo || !undo) return;
+    replaceTransactions(undo.previous);
+    setUndo(null);
+    setFeedback({
+      type: 'success',
+      message: 'Ação desfeita: seus dados anteriores foram restaurados.',
+    });
   }
 
   function handleDownloadTemplate() {
@@ -269,6 +307,15 @@ export function DataPanel({ transactions }: { transactions: Transaction[] }) {
                 <li key={detail}>{detail}</li>
               ))}
             </ul>
+          )}
+          {canUndo && (
+            <button
+              type="button"
+              onClick={handleUndo}
+              className="mt-2 inline-flex cursor-pointer items-center rounded-md border border-emerald-400/30 bg-emerald-400/10 px-2 py-1 text-[11px] font-semibold text-emerald-100 transition hover:bg-emerald-400/20"
+            >
+              Desfazer
+            </button>
           )}
         </div>
       )}

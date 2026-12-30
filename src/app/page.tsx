@@ -1,16 +1,25 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { generateDynamicScreen } from '@/app/actions/generate-ui';
 import { DataPanel } from '@/components/finance/DataPanel';
 import { GenUIRenderer } from '@/components/GenUIRenderer';
 import { LoadingSkeleton } from '@/components/LoadingSkeleton';
 import { RendererErrorBoundary } from '@/components/RendererErrorBoundary';
 import { ResultEmptyState } from '@/components/ResultEmptyState';
+import { ScreenRefineBar } from '@/components/ScreenRefineBar';
 import { AlertIcon, SparklesIcon } from '@/components/ui/Icons';
 import { getDataContext } from '@/lib/finance/analytics';
 import { useTransactions } from '@/lib/finance/store';
-import type { GenerateScreenResult } from '@/lib/types';
+import {
+  loadStoredScreen,
+  saveStoredScreen,
+  toScreenResult,
+} from '@/lib/genui/screen-storage';
+import type {
+  GenerateScreenResult,
+  SuccessfulScreenResult,
+} from '@/lib/types';
 import { MAX_PROMPT_LENGTH } from '@/lib/ui-schema';
 
 const DEFAULT_PROMPT =
@@ -31,22 +40,45 @@ export default function HomePage() {
   const [prompt, setPrompt] = useState(DEFAULT_PROMPT);
   const [result, setResult] = useState<GenerateScreenResult | null>(null);
   const [loading, setLoading] = useState(false);
+  const [refining, setRefining] = useState(false);
+  const [refineError, setRefineError] = useState<string | null>(null);
   const requestIdRef = useRef(0);
+
+  const busy = loading || refining;
+
+  // Restaura a última tela gerada (validada pelo Zod) depois da hidratação.
+  useEffect(() => {
+    const stored = loadStoredScreen();
+    if (stored) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- localStorage só existe no cliente
+      setResult(toScreenResult(stored));
+    }
+  }, []);
+
+  function applyResult(next: SuccessfulScreenResult) {
+    setResult(next);
+    saveStoredScreen(next);
+  }
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const trimmedPrompt = prompt.trim();
-    if (!trimmedPrompt || loading) return;
+    if (!trimmedPrompt || busy) return;
 
     const requestId = ++requestIdRef.current;
     setLoading(true);
     setResult(null);
+    setRefineError(null);
 
     try {
       const response = await generateDynamicScreen(trimmedPrompt, dataContext);
       // Ignora respostas de requisições antigas (evita corrida entre submits).
       if (requestId !== requestIdRef.current) return;
-      setResult(response);
+      if (response.ok) {
+        applyResult(response);
+      } else {
+        setResult(response);
+      }
     } catch {
       if (requestId !== requestIdRef.current) return;
       setResult({
@@ -60,7 +92,43 @@ export default function HomePage() {
     }
   }
 
-  const canSubmit = !loading && prompt.trim().length > 0;
+  async function handleRefine(refinePrompt: string): Promise<boolean> {
+    const trimmed = refinePrompt.trim();
+    const currentScreen = result?.ok ? result.screen : null;
+    if (!trimmed || !currentScreen || busy) return false;
+
+    const requestId = ++requestIdRef.current;
+    setRefining(true);
+    setRefineError(null);
+
+    try {
+      const response = await generateDynamicScreen(
+        trimmed,
+        dataContext,
+        currentScreen,
+      );
+      if (requestId !== requestIdRef.current) return false;
+
+      if (response.ok) {
+        applyResult(response);
+        // Fallback significa que o ajuste não foi aceito: mantém o texto digitado.
+        return !response.fallback;
+      }
+
+      setRefineError(response.error);
+      return false;
+    } catch {
+      if (requestId !== requestIdRef.current) return false;
+      setRefineError('Não foi possível aplicar o ajuste agora. Tente novamente.');
+      return false;
+    } finally {
+      if (requestId === requestIdRef.current) {
+        setRefining(false);
+      }
+    }
+  }
+
+  const canSubmit = !busy && prompt.trim().length > 0;
 
   return (
     <main className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6 sm:py-8">
@@ -115,7 +183,7 @@ export default function HomePage() {
                     value={prompt}
                     onChange={(event) => setPrompt(event.target.value)}
                     maxLength={MAX_PROMPT_LENGTH}
-                    disabled={loading}
+                    disabled={busy}
                     aria-describedby="genui-prompt-hint"
                     placeholder="Ex.: Mostre meu saldo e as últimas 5 transações"
                     className="w-full rounded-xl border border-zinc-800 bg-zinc-950/80 px-3.5 py-2.5 text-sm text-zinc-100 placeholder:text-zinc-600 focus:border-emerald-500/70 focus:outline-none focus:ring-2 focus:ring-emerald-500/15 disabled:opacity-60"
@@ -160,7 +228,7 @@ export default function HomePage() {
                   <button
                     key={suggestion}
                     type="button"
-                    disabled={loading}
+                    disabled={busy}
                     onClick={() => setPrompt(suggestion)}
                     className="cursor-pointer rounded-full border border-zinc-800 bg-zinc-950/60 px-2.5 py-1 text-[11px] text-zinc-400 transition hover:border-emerald-500/30 hover:text-zinc-200 disabled:cursor-not-allowed disabled:opacity-50"
                   >
@@ -204,6 +272,11 @@ export default function HomePage() {
                     transactions={transactions}
                   />
                 </RendererErrorBoundary>
+                <ScreenRefineBar
+                  busy={busy}
+                  error={refineError}
+                  onRefine={handleRefine}
+                />
               </>
             )}
 

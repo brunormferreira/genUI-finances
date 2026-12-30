@@ -16,7 +16,9 @@ import {
 } from '@/lib/finance/schema';
 import { createRateLimiter } from '@/lib/rate-limit';
 import type { GenerateScreenResult } from '@/lib/types';
-import { PromptSchema } from '@/lib/ui-schema';
+import { GenUIScreenSchema, PromptSchema, type GenUIScreen } from '@/lib/ui-schema';
+
+const MAX_CURRENT_SCREEN_BYTES = 8_000;
 
 const MODEL = process.env.GROQ_MODEL?.trim() || DEFAULT_MODEL;
 
@@ -65,9 +67,27 @@ function parseDataContext(rawDataContext: unknown): DataContext {
   return parsed.success ? parsed.data : EMPTY_DATA_CONTEXT;
 }
 
+function parseCurrentScreen(rawCurrentScreen: unknown): GenUIScreen | undefined {
+  if (rawCurrentScreen === undefined || rawCurrentScreen === null) return undefined;
+
+  try {
+    // Guarda contra payloads gigantes antes de rodar o Zod.
+    if (JSON.stringify(rawCurrentScreen).length > MAX_CURRENT_SCREEN_BYTES) {
+      return undefined;
+    }
+  } catch {
+    return undefined;
+  }
+
+  const parsed = GenUIScreenSchema.safeParse(rawCurrentScreen);
+  // A tela atual é opcional: se vier inválida, o pedido vira uma geração nova.
+  return parsed.success ? parsed.data : undefined;
+}
+
 export async function generateDynamicScreen(
   rawPrompt: string,
   rawDataContext?: unknown,
+  rawCurrentScreen?: unknown,
 ): Promise<GenerateScreenResult> {
   const parsedPrompt = PromptSchema.safeParse(rawPrompt);
 
@@ -113,5 +133,6 @@ export async function generateDynamicScreen(
   return generateScreen(parsedPrompt.data, createCompletion, {
     model: MODEL,
     dataContext: parseDataContext(rawDataContext),
+    currentScreen: parseCurrentScreen(rawCurrentScreen),
   });
 }

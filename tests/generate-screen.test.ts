@@ -6,12 +6,24 @@ import {
   parseModelOutput,
   type CreateCompletion,
 } from '@/lib/ai/generate-screen';
+import type { GenUIScreen } from '@/lib/ui-schema';
 
 const validPayload = {
   layout: 'single-col',
   assistantMessage: 'Mostrando seu saldo.',
   elements: [
     { component: 'BalanceCard', props: { showTrend: true, accountType: 'corrente' } },
+  ],
+};
+
+const currentScreen: GenUIScreen = {
+  layout: 'single-col',
+  assistantMessage: 'Seu saldo do mês.',
+  elements: [
+    {
+      component: 'MonthlyExpensesChart',
+      props: { chartType: 'bar', period: 'current_month' },
+    },
   ],
 };
 
@@ -219,6 +231,59 @@ describe('generateScreen', () => {
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.error).toContain('demorou demais');
   });
+
+  it('envia a tela atual como bloco para ajuste incremental', async () => {
+    const createCompletion = vi.fn<CreateCompletion>(async () =>
+      completionWith(JSON.stringify(validPayload)),
+    );
+
+    const result = await generateScreen('Troca para gráfico de pizza', createCompletion, {
+      currentScreen,
+    });
+
+    expect(result).toEqual({ ok: true, fallback: false, screen: validPayload });
+    const content = createCompletion.mock.calls[0]![0].messages[0]!.content;
+    expect(content).toContain(`<TELA_ATUAL>\n${JSON.stringify(currentScreen)}\n</TELA_ATUAL>`);
+    expect(content).toContain('Troca para gráfico de pizza');
+  });
+
+  it('mantém a tela atual quando o ajuste incremental vem fora do contrato', async () => {
+    const createCompletion = vi.fn<CreateCompletion>(async () =>
+      completionWith('não é json'),
+    );
+
+    const result = await generateScreen('Troca para pizza', createCompletion, {
+      currentScreen,
+    });
+
+    expect(result).toMatchObject({
+      ok: true,
+      fallback: true,
+      screen: currentScreen,
+    });
+    if (result.ok && result.fallback) {
+      expect(result.warning).toContain('tela anterior');
+    }
+  });
+
+  it.each([null, ''])(
+    'mantém a tela atual quando o ajuste incremental vem vazio (%s)',
+    async (content) => {
+      const createCompletion = vi.fn<CreateCompletion>(async () =>
+        completionWith(content),
+      );
+
+      const result = await generateScreen('Troca para pizza', createCompletion, {
+        currentScreen,
+      });
+
+      expect(result).toMatchObject({
+        ok: true,
+        fallback: true,
+        screen: currentScreen,
+      });
+    },
+  );
 
   it('não vaza a mensagem crua do erro da API', async () => {
     const createCompletion = vi.fn<CreateCompletion>(async () => {

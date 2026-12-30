@@ -5,7 +5,7 @@
   <img src="https://img.shields.io/badge/React-19-149ECA?logo=react&logoColor=white" alt="React 19" />
   <img src="https://img.shields.io/badge/TypeScript-5-3178C6?logo=typescript&logoColor=white" alt="TypeScript 5" />
   <img src="https://img.shields.io/badge/Groq-gpt--oss--120b-F55036" alt="Groq" />
-  <img src="https://img.shields.io/badge/Vitest-117%20testes-10B981?logo=vitest&logoColor=white" alt="Testes" />
+  <img src="https://img.shields.io/badge/Vitest-137%20testes-10B981?logo=vitest&logoColor=white" alt="Testes" />
 </p>
 
 # GenUI Finances
@@ -22,11 +22,13 @@ O usuário cadastra ou importa suas próprias transações e descreve em texto a
 2. **Contrato & guardrails** (`src/lib/ui-schema.ts`): define com Zod o catálogo de componentes, props aceitas (`z.discriminatedUnion`), defaults, limites e regras (sem componentes duplicados, 1–4 elementos, prompt de até 500 caracteres).
 3. **Harness / orquestrador** (`src/lib/ai/*` + `src/app/actions/generate-ui.ts`): Server Action que valida a entrada, aplica rate limit por IP, envia à Groq com **Structured Outputs (`json_schema`, `strict: true`)** o pedido + um resumo dos dados, valida a saída em runtime e aplica fallback seguro se o modelo alucinar ou devolver JSON inválido.
 4. **Renderer dinâmico** (`src/components/GenUIRenderer.tsx` + `src/components/cards/*`): mapeia o contrato para componentes React reais via `switch` exaustivo (sem `any`), e cada card **realmente aplica** as props escolhidas pela IA sobre as transações do usuário.
+5. **Ajuste incremental & persistência** (`src/components/ScreenRefineBar.tsx` + `src/lib/genui/screen-storage.ts`): abaixo da tela gerada, o usuário pede ajustes em linguagem natural (*"Só os últimos 3 meses"*, *"Troca o gráfico para pizza"*). A tela atual (já validada) vai no bloco `<TELA_ATUAL>` e a IA devolve a tela completa ajustada, sem descartar o que não foi mencionado. A última tela fica no `localStorage` (revalidada pelo Zod ao restaurar). Em “Exemplo” e “Limpar”, o painel de dados oferece **Desfazer** enquanto os dados não mudarem.
 
 ### Privacidade dos dados
 
 - As transações ficam **apenas no navegador** (`localStorage`).
 - A Groq recebe somente o pedido do usuário e um bloco `<CONTEXTO_DOS_DADOS>` com metadados: `totalTransacoes`, `categorias`, `contasComDados` e `periodo` (datas mínima/máxima).
+- Em ajustes incrementais, a Groq também recebe a **composição da tela atual** no bloco `<TELA_ATUAL>` (apenas componentes e props, sem valores).
 - **Valores, descrições e datas individuais nunca saem do navegador.** A IA decide *o que* mostrar; o app decide *os números*.
 
 ---
@@ -106,13 +108,14 @@ genUI-groq/
 │   │   ├── GenUIRenderer.tsx        # switch exaustivo + grid
 │   │   ├── LoadingSkeleton.tsx
 │   │   ├── RendererErrorBoundary.tsx
-│   │   └── ResultEmptyState.tsx     # estado vazio com passos
+│   │   ├── ResultEmptyState.tsx     # estado vazio com passos
+│   │   └── ScreenRefineBar.tsx      # follow-up: ajustes incrementais da tela atual
 │   └── lib/
 │       ├── ai/
 │       │   ├── generate-screen.ts   # núcleo testável: parse, fallback, chamada
 │       │   ├── groq-errors.ts       # tradução de erros HTTP/SDK para pt-BR
 │       │   ├── groq-schema.ts       # JSON Schema strict enviado à Groq
-│       │   └── prompt.ts            # instruções + contexto + pedido do usuário
+│       │   └── prompt.ts            # instruções + contexto + tela atual + pedido
 │       ├── finance/
 │       │   ├── schema.ts            # Transaction, DataContext, tipos
 │       │   ├── store.ts             # store reativa em localStorage
@@ -121,6 +124,8 @@ genUI-groq/
 │       │   ├── csv.ts               # parser CSV + template
 │       │   ├── parse.ts             # valores, datas e normalização de texto
 │       │   └── seed.ts              # dados de demonstração (6 meses)
+│       ├── genui/
+│       │   └── screen-storage.ts    # persiste/restaura a última tela com validação Zod
 │       ├── format.ts                # Intl (BRL, %, datas, meses) e labels pt-BR
 │       ├── rate-limit.ts            # sliding window em memória
 │       ├── types.ts                 # GenerateScreenResult
@@ -133,6 +138,7 @@ genUI-groq/
     ├── generate-screen.test.ts
     ├── prompt.test.ts
     ├── rate-limit.test.ts
+    ├── screen-storage.test.ts
     └── ui-schema.test.ts
 ```
 
@@ -212,14 +218,27 @@ O botão **Modelo CSV** baixa um arquivo pronto (com BOM para o Excel reconhecer
 * *"Quero ver meu saldo de investimentos sem tendência e as últimas 3 compras de alimentação"* → `BalanceCard` (`accountType: "investimentos"`, `showTrend: false`) + `RecentTransactions` (`limit: 3`, `categoryFilter: "Alimentação"`).
 * *"Como posso economizar?"* → `InsightsCard` com `emphasis: "savings"`.
 
+### Follow-up (ajustar a tela atual)
+
+Depois de gerar uma tela, use a barra **Ajustar tela atual**:
+
+* *"Só o mês atual"* → muda o período dos cards de período para `current_month`.
+* *"Usar os últimos 3 meses"* → troca para `last_3_months`.
+* *"Trocar o gráfico para pizza"* → altera `chartType` do `MonthlyExpensesChart`.
+* *"Deixar só o saldo"* → mantém apenas o `BalanceCard`.
+* *"Nova tela do zero"* → ignora a tela anterior e monta só o que foi pedido.
+
 ---
 
 ## Guardrails e decisões de robustez
 
 - **Structured Outputs strict** (`response_format: json_schema`): a Groq garante a forma do JSON; o Zod continua como segunda camada de validação (limites, inteiros, unicidade, enums).
-- **Fallback seguro**: JSON inválido, payload fora do contrato ou resposta vazia não quebram a tela — viram um aviso amarelo (`fallback: true`) com um resumo padrão. Erros de API viram mensagem amigável em pt-BR, sem vazar detalhes internos.
-- **Validação de entrada**: prompt com `trim`, 1–500 caracteres; delimitadores `<PEDIDO_DO_USUARIO>` removidos do texto do usuário; `<` do contexto é escapado para não fechar o bloco `<CONTEXTO_DOS_DADOS>`.
+- **Fallback seguro**: JSON inválido, payload fora do contrato ou resposta vazia não quebram a tela — viram um aviso amarelo (`fallback: true`) com um resumo padrão. Em um **ajuste incremental**, o fallback mantém a tela anterior em vez de descartá-la. Erros de API viram mensagem amigável em pt-BR, sem vazar detalhes internos.
+- **Validação de entrada**: prompt com `trim`, 1–500 caracteres; delimitadores `<PEDIDO_DO_USUARIO>` removidos do texto do usuário; `<` do contexto e da tela atual é escapado para não fechar os blocos delimitados.
 - **Contexto mínimo**: só metadados dos dados vão para o modelo; o contexto é revalidado no servidor (se inválido, segue vazio).
+- **Tela atual validada**: antes de virar follow-up, a tela atual é validada pelo mesmo schema Zod (e limitada a 8 KB) no servidor; se inválida, o pedido vira uma geração nova.
+- **Persistência validada**: a última tela salva no `localStorage` passa pelo schema Zod ao ser restaurada; payload inválido é ignorado.
+- **Desfazer**: carregar dados de exemplo ou limpar guarda um snapshot anterior; o botão “Desfazer” some automaticamente assim que qualquer outro dado muda.
 - **Rate limit**: 10 requisições/minuto por IP em memória (protege a chave da Groq contra abuso). Em produção multi-instância, troque por Redis/Upstash.
 - **Timeout e retry**: cliente Groq com `timeout: 15s` e `maxRetries: 1`.
 - **UI de app**: topbar sticky com logo, layout em duas colunas (painel de dados + copiloto), painel de dados recolhível, chips de sugestão, `aria-live`, `aria-busy`, `aria-expanded`, skeleton de loading, proteção contra respostas fora de ordem e `ErrorBoundary` em volta do renderer.
@@ -246,7 +265,7 @@ O botão **Modelo CSV** baixa um arquivo pronto (com BOM para o Excel reconhecer
 
 - **Editar transações** e importar **OFX** além de CSV.
 - **Persistência em servidor** (SQLite/Postgres) com autenticação, mantendo o resumo de metadados para a IA.
+- **Histórico de versões**: manter várias telas/versões na conversa com desfazer entre ajustes.
 - **Streaming de UI**: usar o Vercel AI SDK (`streamObject`/`streamUI`) para renderizar os cards progressivamente.
-- **Refinar por conversa**: manter histórico de telas geradas e permitir ajustes incrementais.
 - **Rate limit distribuído**: Redis/Upstash para múltiplas instâncias.
 - **Testes de componente**: adicionar Testing Library + jsdom para cobrir os cards e o renderer no DOM.

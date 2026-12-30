@@ -93,6 +93,19 @@ export function clearTransactions(): void {
   persist([]);
 }
 
+/** Retorna a referência atual do store sem disparar re-render. */
+export function getTransactionsSnapshot(): Transaction[] {
+  return getSnapshot();
+}
+
+/**
+ * Substitui as transações atuais por uma cópia de outra lista.
+ * Usado para desfazer ações destrutivas (ex.: carregar exemplo, limpar).
+ */
+export function replaceTransactions(transactions: Transaction[]): void {
+  persist([...transactions]);
+}
+
 /** Substitui os dados atuais pelo conjunto de demonstração. */
 export function loadSeedTransactions(): number {
   const seed = SEED_TRANSACTIONS.map((transaction) => ({

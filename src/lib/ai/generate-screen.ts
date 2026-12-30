@@ -39,6 +39,37 @@ export type ParseModelOutputResult =
   | { ok: true; screen: GenUIScreen }
   | { ok: false; reason: string };
 
+export type GenerateScreenOptions = {
+  model?: string;
+  dataContext?: DataContext;
+  /** Tela atual para ajustes incrementais (follow-up). */
+  currentScreen?: GenUIScreen;
+};
+
+/**
+ * Em um ajuste incremental, um fallback não deve descartar a tela que o
+ * usuário já estava vendo: mantemos a tela anterior com um aviso.
+ */
+function fallbackResult(
+  currentScreen: GenUIScreen | undefined,
+  promptFailureWarning: string,
+): Extract<GenerateScreenResult, { ok: true; fallback: true }> {
+  if (currentScreen) {
+    return {
+      ok: true,
+      screen: currentScreen,
+      fallback: true,
+      warning: 'Não consegui aplicar o ajuste, então mantive a tela anterior.',
+    };
+  }
+  return {
+    ok: true,
+    screen: FALLBACK_SCREEN,
+    fallback: true,
+    warning: promptFailureWarning,
+  };
+}
+
 /**
  * Faz o parse do conteúdo textual retornado pela Groq e valida contra o
  * contrato Zod. Nunca lança exceção: retorna o motivo da falha.
@@ -66,14 +97,14 @@ export function parseModelOutput(rawContent: string): ParseModelOutputResult {
 export async function generateScreen(
   prompt: string,
   createCompletion: CreateCompletion,
-  options: { model?: string; dataContext?: DataContext } = {},
+  options: GenerateScreenOptions = {},
 ): Promise<GenerateScreenResult> {
   const model = options.model?.trim() || DEFAULT_MODEL;
 
   try {
     const completion = await createCompletion({
       model,
-      messages: buildMessages(prompt, options.dataContext),
+      messages: buildMessages(prompt, options.dataContext, options.currentScreen),
       response_format: GROQ_RESPONSE_FORMAT,
       temperature: 0.6,
       reasoning_effort: 'low',
@@ -85,25 +116,20 @@ export async function generateScreen(
 
     if (!rawContent) {
       console.error('[genui] Resposta vazia da Groq');
-      return {
-        ok: true,
-        screen: FALLBACK_SCREEN,
-        fallback: true,
-        warning: 'A IA retornou uma resposta vazia. Um resumo padrão foi exibido.',
-      };
+      return fallbackResult(
+        options.currentScreen,
+        'A IA retornou uma resposta vazia. Um resumo padrão foi exibido.',
+      );
     }
 
     const parsed = parseModelOutput(rawContent);
 
     if (!parsed.ok) {
       console.error('[genui]', parsed.reason);
-      return {
-        ok: true,
-        screen: FALLBACK_SCREEN,
-        fallback: true,
-        warning:
-          'A IA gerou uma tela fora do contrato e o fallback seguro foi aplicado.',
-      };
+      return fallbackResult(
+        options.currentScreen,
+        'A IA gerou uma tela fora do contrato e o fallback seguro foi aplicado.',
+      );
     }
 
     return { ok: true, screen: parsed.screen, fallback: false };
