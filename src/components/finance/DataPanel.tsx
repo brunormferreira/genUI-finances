@@ -71,7 +71,14 @@ function Stat({
   );
 }
 
-export function DataPanel({ transactions }: { transactions: Transaction[] }) {
+export function DataPanel({
+  transactions,
+  onClear,
+}: {
+  transactions: Transaction[];
+  /** Chamado ao limpar os dados, para a página voltar ao estado inicial. */
+  onClear?: () => void;
+}) {
   const [feedback, setFeedback] = useState<Feedback | null>(null);
   const [undo, setUndo] = useState<UndoAction | null>(null);
   const [showForm, setShowForm] = useState(false);
@@ -114,6 +121,7 @@ export function DataPanel({ transactions }: { transactions: Transaction[] }) {
     const previous = getTransactionsSnapshot();
     clearTransactions();
     setUndo({ previous, after: getTransactionsSnapshot() });
+    onClear?.();
     setFeedback({
       type: 'success',
       message: `${previous.length} transação(ões) removida(s) deste navegador.`,

@@ -238,7 +238,7 @@ Depois de gerar uma tela, use a barra **Ajustar tela atual**:
 - **Contexto mínimo**: só metadados dos dados vão para o modelo; o contexto é revalidado no servidor (se inválido, segue vazio).
 - **Tela atual validada**: antes de virar follow-up, a tela atual é validada pelo mesmo schema Zod (e limitada a 8 KB) no servidor; se inválida, o pedido vira uma geração nova.
 - **Persistência validada**: a última tela salva no `localStorage` passa pelo schema Zod ao ser restaurada; payload inválido é ignorado.
-- **Desfazer**: carregar dados de exemplo ou limpar guarda um snapshot anterior; o botão “Desfazer” some automaticamente assim que qualquer outro dado muda.
+- **Desfazer**: carregar dados de exemplo ou limpar guarda um snapshot anterior; o botão “Desfazer” some automaticamente assim que qualquer outro dado muda. **Limpar** também encerra a sessão: remove a tela gerada, a barra de ajuste, a tela persistida e volta o prompt ao padrão (o Desfazer restaura apenas os dados, não a tela).
 - **Rate limit**: 10 requisições/minuto por IP em memória (protege a chave da Groq contra abuso). Em produção multi-instância, troque por Redis/Upstash.
 - **Timeout e retry**: cliente Groq com `timeout: 15s` e `maxRetries: 1`.
 - **UI de app**: topbar sticky com logo, layout em duas colunas (painel de dados + copiloto), painel de dados recolhível, chips de sugestão, `aria-live`, `aria-busy`, `aria-expanded`, skeleton de loading, proteção contra respostas fora de ordem e `ErrorBoundary` em volta do renderer.

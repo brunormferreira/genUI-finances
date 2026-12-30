@@ -74,6 +74,15 @@ export function loadStoredScreen(): StoredScreen | null {
   }
 }
 
+export function clearStoredScreen(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.removeItem(SCREEN_STORAGE_KEY);
+  } catch {
+    // localStorage indisponível: nada persistido para limpar.
+  }
+}
+
 export function saveStoredScreen(result: SuccessfulScreenResult): void {
   if (typeof window === 'undefined') return;
   try {

@@ -1,6 +1,8 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  clearStoredScreen,
   parseStoredScreen,
+  saveStoredScreen,
   SCREEN_STORAGE_KEY,
   toScreenResult,
 } from '@/lib/genui/screen-storage';
@@ -15,8 +17,37 @@ const screen: GenUIScreen = {
 };
 
 describe('screen-storage', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
   it('usa uma chave versionada no localStorage', () => {
     expect(SCREEN_STORAGE_KEY).toContain('genui-finance');
+  });
+
+  it('salva apenas a composição, sem aviso de fallback', () => {
+    const setItem = vi.fn();
+    vi.stubGlobal('window', {
+      localStorage: { setItem, getItem: vi.fn(), removeItem: vi.fn() },
+    });
+
+    saveStoredScreen({ ok: true, screen, fallback: true, warning: 'Aviso' });
+
+    expect(setItem).toHaveBeenCalledWith(
+      SCREEN_STORAGE_KEY,
+      JSON.stringify({ screen }),
+    );
+  });
+
+  it('remove a tela salva ao limpar a sessão', () => {
+    const removeItem = vi.fn();
+    vi.stubGlobal('window', {
+      localStorage: { setItem: vi.fn(), getItem: vi.fn(), removeItem },
+    });
+
+    clearStoredScreen();
+
+    expect(removeItem).toHaveBeenCalledWith(SCREEN_STORAGE_KEY);
   });
 
   it('restaura uma tela válida sem fallback', () => {

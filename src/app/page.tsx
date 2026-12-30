@@ -12,6 +12,7 @@ import { AlertIcon, SparklesIcon } from '@/components/ui/Icons';
 import { getDataContext } from '@/lib/finance/analytics';
 import { useTransactions } from '@/lib/finance/store';
 import {
+  clearStoredScreen,
   loadStoredScreen,
   saveStoredScreen,
   toScreenResult,
@@ -58,6 +59,18 @@ export default function HomePage() {
   function applyResult(next: SuccessfulScreenResult) {
     setResult(next);
     saveStoredScreen(next);
+  }
+
+  // Ao limpar os dados, volta ao estado inicial: sem tela gerada, sem barra de
+  // ajuste, sem tela persistida e com o prompt padrão.
+  function handleDataCleared() {
+    requestIdRef.current += 1; // invalida requisições em andamento
+    clearStoredScreen();
+    setResult(null);
+    setLoading(false);
+    setRefining(false);
+    setRefineError(null);
+    setPrompt(DEFAULT_PROMPT);
   }
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
@@ -134,7 +147,7 @@ export default function HomePage() {
     <main className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6 sm:py-8">
       <div className="grid gap-5 lg:grid-cols-[minmax(0,330px)_minmax(0,1fr)] lg:items-start lg:gap-6">
         <aside aria-label="Seus dados financeiros" className="lg:sticky lg:top-20">
-          <DataPanel transactions={transactions} />
+          <DataPanel transactions={transactions} onClear={handleDataCleared} />
         </aside>
 
         <div className="min-w-0 space-y-4">
