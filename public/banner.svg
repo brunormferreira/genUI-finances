@@ -41,14 +41,14 @@
   <text x="284" y="262" font-family="Segoe UI, Inter, Arial, sans-serif" font-size="28" fill="#34D399" font-weight="600">Suas finanças, do seu jeito.</text>
   <text x="284" y="298" font-family="Segoe UI, Inter, Arial, sans-serif" font-size="21" fill="#A1A1AA">Descreva a visualização — a IA monta a tela com os seus dados.</text>
 
-  <g font-family="Segoe UI, Inter, Arial, sans-serif" font-size="17" fill="#D4D4D8">
-    <rect x="284" y="328" width="104" height="36" rx="18" fill="#18181B" stroke="#27272A"/>
-    <text x="308" y="351">Next.js 16</text>
-    <rect x="400" y="328" width="168" height="36" rx="18" fill="#18181B" stroke="#27272A"/>
-    <text x="424" y="351">Groq · gpt-oss-120b</text>
-    <rect x="580" y="328" width="190" height="36" rx="18" fill="#18181B" stroke="#27272A"/>
-    <text x="604" y="351">Structured Outputs</text>
-    <rect x="782" y="328" width="72" height="36" rx="18" fill="#18181B" stroke="#27272A"/>
-    <text x="806" y="351">Zod</text>
+  <g font-family="Segoe UI, Inter, Arial, sans-serif" font-size="17" fill="#D4D4D8" text-anchor="middle">
+    <rect x="284" y="328" width="128" height="36" rx="18" fill="#18181B" stroke="#27272A"/>
+    <text x="348" y="351">Next.js 16</text>
+    <rect x="424" y="328" width="224" height="36" rx="18" fill="#18181B" stroke="#27272A"/>
+    <text x="536" y="351">Groq · gpt-oss-120b</text>
+    <rect x="660" y="328" width="200" height="36" rx="18" fill="#18181B" stroke="#27272A"/>
+    <text x="760" y="351">Structured Outputs</text>
+    <rect x="872" y="328" width="76" height="36" rx="18" fill="#18181B" stroke="#27272A"/>
+    <text x="910" y="351">Zod</text>
   </g>
 </svg>

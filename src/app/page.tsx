@@ -124,7 +124,7 @@ export default function HomePage() {
                 <button
                   type="submit"
                   disabled={!canSubmit}
-                  className="inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-500 px-4 py-2.5 text-sm font-semibold text-emerald-950 shadow-[0_8px_24px_-8px_rgba(16,185,129,0.6)] transition hover:bg-emerald-400 disabled:cursor-not-allowed disabled:opacity-50 disabled:shadow-none"
+                  className="inline-flex cursor-pointer items-center justify-center gap-2 rounded-xl bg-emerald-500 px-4 py-2.5 text-sm font-semibold text-emerald-950 shadow-[0_8px_24px_-8px_rgba(16,185,129,0.6)] transition hover:bg-emerald-400 disabled:cursor-not-allowed disabled:opacity-50 disabled:shadow-none"
                 >
                   {loading ? (
                     <svg
@@ -162,7 +162,7 @@ export default function HomePage() {
                     type="button"
                     disabled={loading}
                     onClick={() => setPrompt(suggestion)}
-                    className="rounded-full border border-zinc-800 bg-zinc-950/60 px-2.5 py-1 text-[11px] text-zinc-400 transition hover:border-emerald-500/30 hover:text-zinc-200 disabled:opacity-50"
+                    className="cursor-pointer rounded-full border border-zinc-800 bg-zinc-950/60 px-2.5 py-1 text-[11px] text-zinc-400 transition hover:border-emerald-500/30 hover:text-zinc-200 disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     {suggestion}
                   </button>
