@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="420" viewBox="0 0 1280 420" fill="none">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1280" y2="420" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#09090B"/>
+      <stop offset="0.55" stop-color="#0B1210"/>
+      <stop offset="1" stop-color="#09090B"/>
+    </linearGradient>
+    <radialGradient id="glowA" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(1080 40) rotate(140) scale(520 360)">
+      <stop stop-color="#10B981" stop-opacity="0.28"/>
+      <stop offset="1" stop-color="#10B981" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glowB" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(120 420) rotate(-20) scale(460 300)">
+      <stop stop-color="#14B8A6" stop-opacity="0.18"/>
+      <stop offset="1" stop-color="#14B8A6" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="logo" x1="6" y1="4" x2="58" y2="60" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#6EE7B7"/>
+      <stop offset="0.5" stop-color="#34D399"/>
+      <stop offset="1" stop-color="#0D9488"/>
+    </linearGradient>
+    <pattern id="grid" width="48" height="48" patternUnits="userSpaceOnUse">
+      <path d="M48 0H0V48" stroke="#FFFFFF" stroke-opacity="0.035" stroke-width="1"/>
+    </pattern>
+  </defs>
+
+  <rect width="1280" height="420" fill="url(#bg)"/>
+  <rect width="1280" height="420" fill="url(#grid)"/>
+  <rect width="1280" height="420" fill="url(#glowA)"/>
+  <rect width="1280" height="420" fill="url(#glowB)"/>
+
+  <g transform="translate(84 122) scale(2.75)">
+    <rect width="64" height="64" rx="17" fill="url(#logo)"/>
+    <rect x="1" y="1" width="62" height="62" rx="16" stroke="white" stroke-opacity="0.22" stroke-width="2"/>
+    <rect x="14" y="34" width="8" height="15" rx="4" fill="#065F46" fill-opacity="0.45"/>
+    <rect x="28" y="25" width="8" height="24" rx="4" fill="#065F46" fill-opacity="0.7"/>
+    <rect x="42" y="16" width="8" height="33" rx="4" fill="#065F46"/>
+    <path d="M17.5 12.5L19 16.5L23 18L19 19.5L17.5 23.5L16 19.5L12 18L16 16.5L17.5 12.5Z" fill="white"/>
+  </g>
+
+  <text x="282" y="206" font-family="Segoe UI, Inter, Arial, sans-serif" font-size="70" font-weight="700" letter-spacing="-2" fill="#FAFAFA">GenUI <tspan fill="#A1A1AA" font-weight="400">Finances</tspan></text>
+  <text x="284" y="262" font-family="Segoe UI, Inter, Arial, sans-serif" font-size="28" fill="#34D399" font-weight="600">Suas finanças, do seu jeito.</text>
+  <text x="284" y="298" font-family="Segoe UI, Inter, Arial, sans-serif" font-size="21" fill="#A1A1AA">Descreva a visualização — a IA monta a tela com os seus dados.</text>
+
+  <g font-family="Segoe UI, Inter, Arial, sans-serif" font-size="17" fill="#D4D4D8">
+    <rect x="284" y="328" width="104" height="36" rx="18" fill="#18181B" stroke="#27272A"/>
+    <text x="308" y="351">Next.js 16</text>
+    <rect x="400" y="328" width="168" height="36" rx="18" fill="#18181B" stroke="#27272A"/>
+    <text x="424" y="351">Groq · gpt-oss-120b</text>
+    <rect x="580" y="328" width="190" height="36" rx="18" fill="#18181B" stroke="#27272A"/>
+    <text x="604" y="351">Structured Outputs</text>
+    <rect x="782" y="328" width="72" height="36" rx="18" fill="#18181B" stroke="#27272A"/>
+    <text x="806" y="351">Zod</text>
+  </g>
+</svg>

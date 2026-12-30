@@ -1,0 +1,295 @@
+'use client';
+
+import { useRef, useState } from 'react';
+import {
+  DownloadIcon,
+  ListIcon,
+  LockIcon,
+  PlusIcon,
+  SparklesIcon,
+  TrashIcon,
+  UploadIcon,
+  WalletIcon,
+} from '@/components/ui/Icons';
+import { getDataContext } from '@/lib/finance/analytics';
+import { CSV_TEMPLATE, parseTransactionsCsv } from '@/lib/finance/csv';
+import type { Transaction } from '@/lib/finance/schema';
+import {
+  addTransactions,
+  clearTransactions,
+  loadSeedTransactions,
+} from '@/lib/finance/store';
+import { formatMonthLabel } from '@/lib/format';
+import { TransactionForm } from './TransactionForm';
+import { TransactionList } from './TransactionList';
+
+type Feedback = {
+  type: 'success' | 'error';
+  message: string;
+  details?: string[];
+};
+
+const toggleClass =
+  'inline-flex items-center justify-center gap-1.5 rounded-lg border border-zinc-800 bg-zinc-950/60 px-3 py-2 text-xs font-medium text-zinc-200 transition hover:border-zinc-700 hover:bg-zinc-900 disabled:cursor-not-allowed disabled:opacity-50 aria-expanded:border-emerald-500/30 aria-expanded:bg-emerald-500/10 aria-expanded:text-emerald-300';
+
+const textButtonClass =
+  'inline-flex items-center gap-1 rounded text-[11px] font-medium text-zinc-400 transition hover:text-zinc-100 disabled:cursor-not-allowed disabled:opacity-40';
+
+function Stat({
+  label,
+  value,
+  title,
+  small = false,
+}: {
+  label: string;
+  value: string | number;
+  title?: string;
+  small?: boolean;
+}) {
+  return (
+    <div className="rounded-lg border border-white/5 bg-zinc-950/50 px-3 py-2">
+      <dt className="text-[10px] font-medium uppercase tracking-wider text-zinc-600">
+        {label}
+      </dt>
+      <dd
+        title={title ?? String(value)}
+        className={`mt-0.5 truncate font-semibold tabular-nums text-zinc-100 ${
+          small ? 'text-xs leading-5' : 'text-sm'
+        }`}
+      >
+        {value}
+      </dd>
+    </div>
+  );
+}
+
+export function DataPanel({ transactions }: { transactions: Transaction[] }) {
+  const [feedback, setFeedback] = useState<Feedback | null>(null);
+  const [showForm, setShowForm] = useState(false);
+  const [showList, setShowList] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const { categorias, contasComDados, periodo } = getDataContext(transactions);
+  const startMonth = periodo?.de.slice(0, 7);
+  const endMonth = periodo?.ate.slice(0, 7);
+  const periodLabel =
+    !startMonth || !endMonth
+      ? '—'
+      : startMonth === endMonth
+        ? formatMonthLabel(startMonth)
+        : `${formatMonthLabel(startMonth)} – ${formatMonthLabel(endMonth)}`;
+
+  function handleLoadSeed() {
+    const count = loadSeedTransactions();
+    setFeedback({
+      type: 'success',
+      message: `${count} transações de exemplo carregadas (substituíram os dados anteriores).`,
+    });
+  }
+
+  function handleClear() {
+    clearTransactions();
+    setFeedback({ type: 'success', message: 'Dados removidos deste navegador.' });
+  }
+
+  function handleDownloadTemplate() {
+    const blob = new Blob([CSV_TEMPLATE], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'modelo-transacoes.csv';
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  }
+
+  async function handleImportFile(event: React.ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+
+    try {
+      const text = await file.text();
+      const { transactions: imported, errors } = parseTransactionsCsv(text);
+
+      if (imported.length > 0) addTransactions(imported);
+
+      if (errors.length > 0) {
+        const details = errors
+          .slice(0, 5)
+          .map((error) => `Linha ${error.line}: ${error.message}`);
+        if (errors.length > 5) {
+          details.push(`... e mais ${errors.length - 5} erro(s).`);
+        }
+        setFeedback({
+          type: imported.length > 0 ? 'success' : 'error',
+          message:
+            imported.length > 0
+              ? `${imported.length} transação(ões) importada(s) de “${file.name}”; ${errors.length} linha(s) ignorada(s).`
+              : `Nenhuma transação importada de “${file.name}”.`,
+          details,
+        });
+      } else if (imported.length === 0) {
+        setFeedback({
+          type: 'error',
+          message: `Nenhuma transação encontrada em “${file.name}”.`,
+        });
+      } else {
+        setFeedback({
+          type: 'success',
+          message: `${imported.length} transação(ões) importada(s) de “${file.name}”.`,
+        });
+      }
+    } catch {
+      setFeedback({
+        type: 'error',
+        message: 'Não foi possível ler o arquivo. Verifique se é um CSV de texto.',
+      });
+    }
+  }
+
+  return (
+    <section
+      aria-labelledby="data-panel-title"
+      className="rounded-2xl border border-zinc-800/80 bg-zinc-900/60 p-4 shadow-[0_1px_0_0_rgba(255,255,255,0.03)_inset]"
+    >
+      <div className="flex items-center justify-between gap-3">
+        <div className="flex items-center gap-2.5">
+          <span className="flex h-8 w-8 items-center justify-center rounded-lg border border-emerald-500/15 bg-emerald-500/10 text-emerald-400">
+            <WalletIcon className="h-4 w-4" />
+          </span>
+          <div>
+            <h2
+              id="data-panel-title"
+              className="text-sm font-semibold text-zinc-100"
+            >
+              Seus dados
+            </h2>
+            <p className="text-[11px] text-zinc-500">
+              Salvos apenas neste navegador
+            </p>
+          </div>
+        </div>
+        <span className="rounded-full border border-zinc-800 bg-zinc-950/60 px-2.5 py-0.5 text-[11px] tabular-nums text-zinc-400">
+          {transactions.length} itens
+        </span>
+      </div>
+
+      <dl className="mt-4 grid grid-cols-2 gap-2">
+        <Stat label="Transações" value={transactions.length} />
+        <Stat label="Categorias" value={categorias.length} />
+        <Stat label="Contas ativas" value={contasComDados.length} />
+        <Stat label="Período" value={periodLabel} small />
+      </dl>
+
+      <div className="mt-4 grid grid-cols-2 gap-2">
+        <button
+          type="button"
+          aria-expanded={showForm}
+          aria-controls="tx-form-panel"
+          onClick={() => setShowForm((open) => !open)}
+          className={toggleClass}
+        >
+          <PlusIcon className="h-3.5 w-3.5" />
+          {showForm ? 'Fechar' : 'Adicionar'}
+        </button>
+
+        <button
+          type="button"
+          aria-expanded={showList}
+          aria-controls="tx-list-panel"
+          onClick={() => setShowList((open) => !open)}
+          className={toggleClass}
+        >
+          <ListIcon className="h-3.5 w-3.5" />
+          {showList ? 'Ocultar' : 'Transações'}
+        </button>
+      </div>
+
+      <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1.5 px-0.5">
+        <input
+          ref={fileInputRef}
+          id="csv-import"
+          type="file"
+          accept=".csv,text/csv"
+          onChange={handleImportFile}
+          className="sr-only"
+        />
+        <label htmlFor="csv-import" className={`${textButtonClass} cursor-pointer`}>
+          <UploadIcon className="h-3.5 w-3.5" />
+          Importar CSV
+        </label>
+
+        <button type="button" onClick={handleLoadSeed} className={textButtonClass}>
+          <SparklesIcon className="h-3.5 w-3.5" />
+          Exemplo
+        </button>
+
+        <button
+          type="button"
+          onClick={handleDownloadTemplate}
+          className={textButtonClass}
+        >
+          <DownloadIcon className="h-3.5 w-3.5" />
+          Modelo CSV
+        </button>
+
+        <button
+          type="button"
+          onClick={handleClear}
+          disabled={transactions.length === 0}
+          className={`${textButtonClass} hover:text-red-300`}
+        >
+          <TrashIcon className="h-3.5 w-3.5" />
+          Limpar
+        </button>
+      </div>
+
+      {transactions.length === 0 && !showForm && (
+        <p className="mt-3 rounded-lg border border-dashed border-zinc-800 px-3 py-2.5 text-xs leading-relaxed text-zinc-500">
+          Nenhuma transação ainda. Carregue os dados de exemplo, importe um CSV
+          ou adicione manualmente.
+        </p>
+      )}
+
+      {feedback && (
+        <div
+          role={feedback.type === 'error' ? 'alert' : 'status'}
+          className={`mt-3 rounded-lg border p-3 text-xs ${
+            feedback.type === 'error'
+              ? 'border-red-900 bg-red-950/40 text-red-300'
+              : 'border-emerald-900 bg-emerald-950/30 text-emerald-200'
+          }`}
+        >
+          <p>{feedback.message}</p>
+          {feedback.details && feedback.details.length > 0 && (
+            <ul className="mt-1 list-disc space-y-0.5 pl-4">
+              {feedback.details.map((detail) => (
+                <li key={detail}>{detail}</li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+
+      {showForm && (
+        <div id="tx-form-panel">
+          <TransactionForm categories={categorias} />
+        </div>
+      )}
+
+      {showList && (
+        <div id="tx-list-panel">
+          <TransactionList transactions={transactions} />
+        </div>
+      )}
+
+      <p className="mt-4 flex items-start gap-1.5 border-t border-white/5 pt-3 text-[11px] leading-relaxed text-zinc-600">
+        <LockIcon className="mt-0.5 h-3 w-3 shrink-0" />
+        A IA recebe só metadados (categorias, contas, contagem e período).
+        Valores e descrições nunca saem do navegador.
+      </p>
+    </section>
+  );
+}
