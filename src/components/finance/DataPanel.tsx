@@ -11,9 +11,11 @@ import {
   UploadIcon,
   WalletIcon,
 } from '@/components/ui/Icons';
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { getDataContext } from '@/lib/finance/analytics';
 import { CSV_TEMPLATE, parseTransactionsCsv } from '@/lib/finance/csv';
 import type { Transaction } from '@/lib/finance/schema';
+import { isSeedData, SEED_TRANSACTIONS } from '@/lib/finance/seed';
 import {
   addTransactions,
   clearTransactions,
@@ -87,10 +89,19 @@ export function DataPanel({
   const [undo, setUndo] = useState<UndoAction | null>(null);
   const [showForm, setShowForm] = useState(false);
   const [showList, setShowList] = useState(false);
+  const [confirmAction, setConfirmAction] = useState<'seed' | 'clear' | null>(
+    null,
+  );
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   // O desfazer só vale enquanto os dados forem exatamente os da ação original.
   const canUndo = undo !== null && transactions === undo.after;
+  // Se os dados já são os de exemplo, recarregar não perde nada.
+  const alreadySeed = isSeedData(transactions);
+  // Só há algo real a perder se existem transações diferentes do exemplo.
+  const hasUserData = transactions.length > 0 && !alreadySeed;
+  const count = transactions.length;
+  const countLabel = `${count} ${count === 1 ? 'transação' : 'transações'}`;
 
   const { categorias, contasComDados, periodo } = getDataContext(transactions);
   const startMonth = periodo?.de.slice(0, 7);
@@ -102,11 +113,13 @@ export function DataPanel({
         ? formatMonthLabel(startMonth)
         : `${formatMonthLabel(startMonth)} – ${formatMonthLabel(endMonth)}`;
 
-  function handleLoadSeed() {
+  function performLoadSeed() {
     const previous = getTransactionsSnapshot();
     const count = loadSeedTransactions();
 
-    if (previous.length > 0) {
+    // Não oferece Desfazer se o conjunto anterior era vazio ou já era o
+    // próprio exemplo (nada de valor seria recuperado).
+    if (previous.length > 0 && !isSeedData(previous)) {
       setUndo({ previous, after: getTransactionsSnapshot(), source: 'seed' });
     } else {
       setUndo(null);
@@ -121,7 +134,7 @@ export function DataPanel({
     });
   }
 
-  function handleClear() {
+  function performClear() {
     const previous = getTransactionsSnapshot();
     clearTransactions();
     setUndo({ previous, after: getTransactionsSnapshot(), source: 'clear' });
@@ -130,6 +143,26 @@ export function DataPanel({
       type: 'success',
       message: `${previous.length} transação(ões) removida(s) deste navegador.`,
     });
+  }
+
+  function handleLoadSeedClick() {
+    if (hasUserData) {
+      setConfirmAction('seed');
+      return;
+    }
+    performLoadSeed();
+  }
+
+  function handleClearClick() {
+    if (transactions.length === 0) return;
+    setConfirmAction('clear');
+  }
+
+  function handleConfirm() {
+    const action = confirmAction;
+    setConfirmAction(null);
+    if (action === 'seed') performLoadSeed();
+    else if (action === 'clear') performClear();
   }
 
   function handleUndo() {
@@ -273,9 +306,13 @@ export function DataPanel({
           Importar CSV
         </label>
 
-        <button type="button" onClick={handleLoadSeed} className={textButtonClass}>
+        <button
+          type="button"
+          onClick={handleLoadSeedClick}
+          className={textButtonClass}
+        >
           <SparklesIcon className="h-3.5 w-3.5" />
-          Exemplo
+          {hasUserData ? 'Substituir por exemplo' : 'Exemplo'}
         </button>
 
         <button
@@ -289,7 +326,7 @@ export function DataPanel({
 
         <button
           type="button"
-          onClick={handleClear}
+          onClick={handleClearClick}
           disabled={transactions.length === 0}
           className={`${textButtonClass} hover:text-red-300`}
         >
@@ -351,6 +388,28 @@ export function DataPanel({
         A IA recebe só metadados (categorias, contas, contagem e período).
         Valores e descrições nunca saem do navegador.
       </p>
+
+      <ConfirmDialog
+        open={confirmAction === 'seed'}
+        tone="primary"
+        icon={<SparklesIcon className="h-4 w-4" />}
+        title="Substituir por dados de exemplo?"
+        description={`${countLabel} ${count === 1 ? 'atual será substituída' : 'atuais serão substituídas'} por ${SEED_TRANSACTIONS.length} transações de demonstração. Você pode desfazer em seguida.`}
+        confirmLabel="Substituir"
+        onConfirm={handleConfirm}
+        onCancel={() => setConfirmAction(null)}
+      />
+
+      <ConfirmDialog
+        open={confirmAction === 'clear'}
+        tone="danger"
+        icon={<TrashIcon className="h-4 w-4" />}
+        title="Limpar todos os dados?"
+        description={`${countLabel} deste navegador, a tela gerada e o prompt serão removidos. Você pode desfazer em seguida.`}
+        confirmLabel="Limpar dados"
+        onConfirm={handleConfirm}
+        onCancel={() => setConfirmAction(null)}
+      />
     </section>
   );
 }

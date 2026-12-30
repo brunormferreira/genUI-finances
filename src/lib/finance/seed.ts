@@ -51,3 +51,29 @@ export const SEED_TRANSACTIONS: Transaction[] = [
   { id: 'seed-33', date: '2026-07-10', description: 'Rendimentos CDB', category: 'Investimentos', amount: 240.1, type: 'income', account: 'investimentos' },
   { id: 'seed-34', date: '2026-07-05', description: 'Salário', category: 'Salário', amount: 8500, type: 'income', account: 'corrente' },
 ];
+
+/** Campos que definem o conteúdo de uma transação, ignorando o id. */
+function contentKey(transaction: Transaction): string {
+  return [
+    transaction.date,
+    transaction.description,
+    transaction.category,
+    transaction.amount,
+    transaction.type,
+    transaction.account,
+  ].join('\u0000');
+}
+
+/**
+ * Verifica se um conjunto de transações tem exatamente o mesmo conteúdo dos
+ * dados de exemplo (ignorando ids). Usado para não oferecer "Desfazer" quando
+ * a ação não perderia nada de fato.
+ */
+export function isSeedData(transactions: Transaction[]): boolean {
+  if (transactions.length !== SEED_TRANSACTIONS.length) return false;
+
+  const current = transactions.map(contentKey).sort();
+  const seed = SEED_TRANSACTIONS.map(contentKey).sort();
+
+  return current.every((key, index) => key === seed[index]);
+}

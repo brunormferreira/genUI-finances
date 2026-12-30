@@ -5,7 +5,7 @@
   <img src="https://img.shields.io/badge/React-19-149ECA?logo=react&logoColor=white" alt="React 19" />
   <img src="https://img.shields.io/badge/TypeScript-5-3178C6?logo=typescript&logoColor=white" alt="TypeScript 5" />
   <img src="https://img.shields.io/badge/Groq-gpt--oss--120b-F55036" alt="Groq" />
-  <img src="https://img.shields.io/badge/Vitest-137%20testes-10B981?logo=vitest&logoColor=white" alt="Testes" />
+  <img src="https://img.shields.io/badge/Vitest-144%20testes-10B981?logo=vitest&logoColor=white" alt="Testes" />
 </p>
 
 # GenUI Finances
@@ -22,7 +22,7 @@ O usuário cadastra ou importa suas próprias transações e descreve em texto a
 2. **Contrato & guardrails** (`src/lib/ui-schema.ts`): define com Zod o catálogo de componentes, props aceitas (`z.discriminatedUnion`), defaults, limites e regras (sem componentes duplicados, 1–4 elementos, prompt de até 500 caracteres).
 3. **Harness / orquestrador** (`src/lib/ai/*` + `src/app/actions/generate-ui.ts`): Server Action que valida a entrada, aplica rate limit por IP, envia à Groq com **Structured Outputs (`json_schema`, `strict: true`)** o pedido + um resumo dos dados, valida a saída em runtime e aplica fallback seguro se o modelo alucinar ou devolver JSON inválido.
 4. **Renderer dinâmico** (`src/components/GenUIRenderer.tsx` + `src/components/cards/*`): mapeia o contrato para componentes React reais via `switch` exaustivo (sem `any`), e cada card **realmente aplica** as props escolhidas pela IA sobre as transações do usuário.
-5. **Ajuste incremental & persistência** (`src/components/ScreenRefineBar.tsx` + `src/lib/genui/screen-storage.ts`): abaixo da tela gerada, o usuário pede ajustes em linguagem natural (*"Só os últimos 3 meses"*, *"Troca o gráfico para pizza"*). A tela atual (já validada) vai no bloco `<TELA_ATUAL>` e a IA devolve a tela completa ajustada, sem descartar o que não foi mencionado. A última tela fica no `localStorage` (revalidada pelo Zod ao restaurar). Em “Exemplo” e “Limpar”, o painel de dados oferece **Desfazer** enquanto os dados não mudarem.
+5. **Ajuste incremental & persistência** (`src/components/ScreenRefineBar.tsx` + `src/lib/genui/screen-storage.ts`): abaixo da tela gerada, o usuário pede ajustes em linguagem natural (*"Só os últimos 3 meses"*, *"Troca o gráfico para pizza"*). A tela atual (já validada) vai no bloco `<TELA_ATUAL>` e a IA devolve a tela completa ajustada, sem descartar o que não foi mencionado. A última tela fica no `localStorage` (revalidada pelo Zod ao restaurar). “Limpar” e “Substituir por exemplo” pedem confirmação em um modal no estilo do app e depois oferecem **Desfazer** enquanto os dados não mudarem.
 
 ### Privacidade dos dados
 
@@ -103,6 +103,7 @@ genUI-groq/
 │   │   │   └── TransactionList.tsx  # listagem + remoção
 │   │   ├── ui/
 │   │   │   ├── Card.tsx             # casca visual compartilhada dos cards
+│   │   │   ├── ConfirmDialog.tsx    # modal de confirmação (Limpar / Exemplo)
 │   │   │   └── Icons.tsx            # ícones SVG leves
 │   │   ├── AppHeader.tsx            # topbar sticky com logo e status
 │   │   ├── GenUIRenderer.tsx        # switch exaustivo + grid
@@ -135,6 +136,7 @@ genUI-groq/
     ├── finance-analytics.test.ts
     ├── finance-csv.test.ts
     ├── finance-insights.test.ts
+    ├── finance-seed.test.ts
     ├── generate-screen.test.ts
     ├── prompt.test.ts
     ├── rate-limit.test.ts
@@ -238,7 +240,7 @@ Depois de gerar uma tela, use a barra **Ajustar tela atual**:
 - **Contexto mínimo**: só metadados dos dados vão para o modelo; o contexto é revalidado no servidor (se inválido, segue vazio).
 - **Tela atual validada**: antes de virar follow-up, a tela atual é validada pelo mesmo schema Zod (e limitada a 8 KB) no servidor; se inválida, o pedido vira uma geração nova.
 - **Persistência validada**: a última tela salva no `localStorage` passa pelo schema Zod ao ser restaurada; payload inválido é ignorado.
-- **Desfazer**: carregar dados de exemplo ou limpar guarda um snapshot anterior; o botão “Desfazer” some automaticamente assim que qualquer outro dado muda. **Limpar** encerra a sessão (remove tela gerada, barra de ajuste, tela persistida e volta o prompt ao padrão); **Desfazer um Limpar** restaura a sessão completa (dados + tela + prompt).
+- **Confirmação e Desfazer**: “Limpar” e “Substituir por exemplo” (quando já existem dados do usuário) abrem um modal de confirmação acessível (Esc, foco em “Cancelar”, clique no backdrop fecha). Sem dados, “Exemplo” carrega direto. A ação guarda um snapshot anterior e oferece “Desfazer” enquanto os dados não mudarem; se o conjunto anterior já era o próprio exemplo (comparação por conteúdo, ignorando ids), o Desfazer não aparece. **Limpar** encerra a sessão (remove tela gerada, barra de ajuste, tela persistida e volta o prompt ao padrão); **Desfazer um Limpar** restaura a sessão completa (dados + tela + prompt).
 - **Rate limit**: 10 requisições/minuto por IP em memória (protege a chave da Groq contra abuso). Em produção multi-instância, troque por Redis/Upstash.
 - **Timeout e retry**: cliente Groq com `timeout: 15s` e `maxRetries: 1`.
 - **UI de app**: topbar sticky com logo, layout em duas colunas (painel de dados + copiloto), painel de dados recolhível, chips de sugestão, `aria-live`, `aria-busy`, `aria-expanded`, skeleton de loading, proteção contra respostas fora de ordem e `ErrorBoundary` em volta do renderer.
