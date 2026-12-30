@@ -74,12 +74,19 @@ function Stat({
   );
 }
 
+function countLabel(n: number, singular: string, plural: string): string {
+  return `${n} ${n === 1 ? singular : plural}`;
+}
+
 export function DataPanel({
   transactions,
+  hasSession = false,
   onClear,
   onUndoClear,
 }: {
   transactions: Transaction[];
+  /** Indica se há tela gerada ou prompt customizado para resetar no Limpar. */
+  hasSession?: boolean;
   /** Chamado ao limpar os dados, para a página voltar ao estado inicial. */
   onClear?: () => void;
   /** Chamado ao desfazer um Limpar, para restaurar a sessão anterior. */
@@ -101,7 +108,9 @@ export function DataPanel({
   // Só há algo real a perder se existem transações diferentes do exemplo.
   const hasUserData = transactions.length > 0 && !alreadySeed;
   const count = transactions.length;
-  const countLabel = `${count} ${count === 1 ? 'transação' : 'transações'}`;
+  const countText = countLabel(count, 'transação', 'transações');
+  const canClear = count > 0 || hasSession;
+  const clearIsSessionOnly = count === 0;
 
   const { categorias, contasComDados, periodo } = getDataContext(transactions);
   const startMonth = periodo?.de.slice(0, 7);
@@ -115,7 +124,7 @@ export function DataPanel({
 
   function performLoadSeed() {
     const previous = getTransactionsSnapshot();
-    const count = loadSeedTransactions();
+    const seedCount = loadSeedTransactions();
 
     // Não oferece Desfazer se o conjunto anterior era vazio ou já era o
     // próprio exemplo (nada de valor seria recuperado).
@@ -125,12 +134,17 @@ export function DataPanel({
       setUndo(null);
     }
 
+    const seedLabel = countLabel(seedCount, 'transação', 'transações');
     setFeedback({
       type: 'success',
       message:
         previous.length > 0
-          ? `${count} transações de exemplo carregadas (substituíram as ${previous.length} anteriores).`
-          : `${count} transações de exemplo carregadas.`,
+          ? `${seedLabel} de exemplo carregadas (${
+              previous.length === 1
+                ? 'substituiu a anterior'
+                : `substituíram as ${previous.length} anteriores`
+            }).`
+          : `${seedLabel} de exemplo carregadas.`,
     });
   }
 
@@ -139,13 +153,33 @@ export function DataPanel({
     clearTransactions();
     setUndo({ previous, after: getTransactionsSnapshot(), source: 'clear' });
     onClear?.();
+
+    if (previous.length === 0) {
+      setFeedback({
+        type: 'success',
+        message: 'Sessão encerrada: tela gerada e prompt voltaram ao padrão.',
+      });
+      return;
+    }
+
     setFeedback({
       type: 'success',
-      message: `${previous.length} transação(ões) removida(s) deste navegador.`,
+      message: `${countLabel(previous.length, 'transação', 'transações')} ${
+        previous.length === 1 ? 'removida' : 'removidas'
+      } deste navegador.`,
     });
   }
 
   function handleLoadSeedClick() {
+    if (alreadySeed) {
+      // Recarregar não mudaria nada e só trocaria os ids.
+      setUndo(null);
+      setFeedback({
+        type: 'success',
+        message: 'Os dados atuais já são os de exemplo.',
+      });
+      return;
+    }
     if (hasUserData) {
       setConfirmAction('seed');
       return;
@@ -154,7 +188,7 @@ export function DataPanel({
   }
 
   function handleClearClick() {
-    if (transactions.length === 0) return;
+    if (!canClear) return;
     setConfirmAction('clear');
   }
 
@@ -173,7 +207,10 @@ export function DataPanel({
     if (undone.source === 'clear') onUndoClear?.();
     setFeedback({
       type: 'success',
-      message: 'Ação desfeita: seus dados anteriores foram restaurados.',
+      message:
+        undone.source === 'clear' && undone.previous.length === 0
+          ? 'Ação desfeita: a sessão anterior foi restaurada.'
+          : 'Ação desfeita: seus dados anteriores foram restaurados.',
     });
   }
 
@@ -327,7 +364,7 @@ export function DataPanel({
         <button
           type="button"
           onClick={handleClearClick}
-          disabled={transactions.length === 0}
+          disabled={!canClear}
           className={`${textButtonClass} hover:text-red-300`}
         >
           <TrashIcon className="h-3.5 w-3.5" />
@@ -394,7 +431,7 @@ export function DataPanel({
         tone="primary"
         icon={<SparklesIcon className="h-4 w-4" />}
         title="Substituir por dados de exemplo?"
-        description={`${countLabel} ${count === 1 ? 'atual será substituída' : 'atuais serão substituídas'} por ${SEED_TRANSACTIONS.length} transações de demonstração. Você pode desfazer em seguida.`}
+        description={`${countText} ${count === 1 ? 'atual será substituída' : 'atuais serão substituídas'} por ${SEED_TRANSACTIONS.length} transações de demonstração. Você pode desfazer em seguida.`}
         confirmLabel="Substituir"
         onConfirm={handleConfirm}
         onCancel={() => setConfirmAction(null)}
@@ -404,9 +441,21 @@ export function DataPanel({
         open={confirmAction === 'clear'}
         tone="danger"
         icon={<TrashIcon className="h-4 w-4" />}
-        title="Limpar todos os dados?"
-        description={`${countLabel} deste navegador, a tela gerada e o prompt serão removidos. Você pode desfazer em seguida.`}
-        confirmLabel="Limpar dados"
+        title={
+          clearIsSessionOnly ? 'Encerrar sessão atual?' : 'Limpar todos os dados?'
+        }
+        description={
+          clearIsSessionOnly
+            ? 'A tela gerada e o prompt serão removidos. Você pode desfazer em seguida.'
+            : hasSession
+              ? `${countText} ${
+                  count === 1 ? 'deste navegador será removida' : 'deste navegador serão removidas'
+                }, junto com a tela gerada e o prompt. Você pode desfazer em seguida.`
+              : `${countText} ${
+                  count === 1 ? 'deste navegador será removida' : 'deste navegador serão removidas'
+                }. Você pode desfazer em seguida.`
+        }
+        confirmLabel={clearIsSessionOnly ? 'Encerrar sessão' : 'Limpar dados'}
         onConfirm={handleConfirm}
         onCancel={() => setConfirmAction(null)}
       />

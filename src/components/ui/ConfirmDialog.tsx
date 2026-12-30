@@ -3,6 +3,15 @@
 import { useEffect, useId, useRef, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 
+const FOCUSABLE_SELECTOR = [
+  'button:not([disabled])',
+  '[href]',
+  'input:not([disabled])',
+  'select:not([disabled])',
+  'textarea:not([disabled])',
+  '[tabindex]:not([tabindex="-1"])',
+].join(', ');
+
 export type ConfirmDialogTone = 'danger' | 'primary';
 
 type ConfirmDialogProps = {
@@ -35,8 +44,9 @@ const toneStyles: Record<
 
 /**
  * Modal de confirmação no estilo do app. Fecha com Esc, clique no backdrop ou
- * "Cancelar"; o foco vai para "Cancelar" ao abrir e volta ao elemento anterior
- * ao fechar.
+ * "Cancelar"; o foco vai para "Cancelar" ao abrir, fica preso dentro do modal
+ * (Tab/Shift+Tab) e volta ao elemento anterior ao fechar. Enquanto aberto, o
+ * resto da página fica inerte para teclado e leitores de tela.
  */
 export function ConfirmDialog({
   open,
@@ -51,6 +61,7 @@ export function ConfirmDialog({
 }: ConfirmDialogProps) {
   const titleId = useId();
   const descriptionId = useId();
+  const panelRef = useRef<HTMLDivElement>(null);
   const cancelRef = useRef<HTMLButtonElement>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
   const onCancelRef = useRef(onCancel);
@@ -71,10 +82,56 @@ export function ConfirmDialog({
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
 
+    // Torna inerte tudo que está fora do portal do modal (restaura ao fechar).
+    const portalRoot = panelRef.current?.parentElement ?? null;
+    const inerted: {
+      el: Element;
+      hadInert: boolean;
+      previousAriaHidden: string | null;
+    }[] = [];
+    for (const child of Array.from(document.body.children)) {
+      if (child === portalRoot) continue;
+      inerted.push({
+        el: child,
+        hadInert: child.hasAttribute('inert'),
+        previousAriaHidden: child.getAttribute('aria-hidden'),
+      });
+      child.setAttribute('inert', '');
+      child.setAttribute('aria-hidden', 'true');
+    }
+
     function handleKeyDown(event: KeyboardEvent) {
       if (event.key === 'Escape') {
         event.preventDefault();
         onCancelRef.current();
+        return;
+      }
+      if (event.key !== 'Tab') return;
+
+      const panel = panelRef.current;
+      if (!panel) return;
+
+      const focusable = Array.from(
+        panel.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR),
+      );
+      if (focusable.length === 0) {
+        event.preventDefault();
+        panel.focus();
+        return;
+      }
+
+      const first = focusable[0]!;
+      const last = focusable[focusable.length - 1]!;
+      const active = document.activeElement;
+
+      if (event.shiftKey) {
+        if (active === first || !panel.contains(active)) {
+          event.preventDefault();
+          last.focus();
+        }
+      } else if (active === last || !panel.contains(active)) {
+        event.preventDefault();
+        first.focus();
       }
     }
 
@@ -82,6 +139,11 @@ export function ConfirmDialog({
     return () => {
       document.removeEventListener('keydown', handleKeyDown);
       document.body.style.overflow = previousOverflow;
+      for (const { el, hadInert, previousAriaHidden } of inerted) {
+        if (!hadInert) el.removeAttribute('inert');
+        if (previousAriaHidden === null) el.removeAttribute('aria-hidden');
+        else el.setAttribute('aria-hidden', previousAriaHidden);
+      }
       previousFocusRef.current?.focus();
     };
   }, [open]);
@@ -92,17 +154,20 @@ export function ConfirmDialog({
 
   return createPortal(
     <div
+      data-confirm-portal=""
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) onCancel();
       }}
     >
       <div
+        ref={panelRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
         aria-describedby={descriptionId}
-        className="w-full max-w-sm rounded-2xl border border-zinc-800 bg-zinc-900 p-5 text-left shadow-2xl shadow-black/60"
+        tabIndex={-1}
+        className="w-full max-w-sm rounded-2xl border border-zinc-800 bg-zinc-900 p-5 text-left shadow-2xl shadow-black/60 focus:outline-none"
       >
         <div className="flex items-start gap-3">
           {icon && (

@@ -160,6 +160,7 @@ export default function HomePage() {
   }
 
   const canSubmit = !busy && prompt.trim().length > 0;
+  const hasSession = result !== null || prompt !== DEFAULT_PROMPT;
 
   return (
     <main className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6 sm:py-8">
@@ -167,6 +168,7 @@ export default function HomePage() {
         <aside aria-label="Seus dados financeiros" className="lg:sticky lg:top-20">
           <DataPanel
             transactions={transactions}
+            hasSession={hasSession}
             onClear={handleDataCleared}
             onUndoClear={handleUndoClear}
           />
