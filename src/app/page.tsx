@@ -44,6 +44,11 @@ export default function HomePage() {
   const [refining, setRefining] = useState(false);
   const [refineError, setRefineError] = useState<string | null>(null);
   const requestIdRef = useRef(0);
+  const clearedSessionRef = useRef<{
+    result: GenerateScreenResult | null;
+    prompt: string;
+    refineError: string | null;
+  } | null>(null);
 
   const busy = loading || refining;
 
@@ -62,8 +67,10 @@ export default function HomePage() {
   }
 
   // Ao limpar os dados, volta ao estado inicial: sem tela gerada, sem barra de
-  // ajuste, sem tela persistida e com o prompt padrão.
+  // ajuste, sem tela persistida e com o prompt padrão. Guarda a sessão para o
+  // Desfazer restaurá-la junto com os dados.
   function handleDataCleared() {
+    clearedSessionRef.current = { result, prompt, refineError };
     requestIdRef.current += 1; // invalida requisições em andamento
     clearStoredScreen();
     setResult(null);
@@ -71,6 +78,17 @@ export default function HomePage() {
     setRefining(false);
     setRefineError(null);
     setPrompt(DEFAULT_PROMPT);
+  }
+
+  function handleUndoClear() {
+    const session = clearedSessionRef.current;
+    clearedSessionRef.current = null;
+    if (!session) return;
+
+    setResult(session.result);
+    setPrompt(session.prompt);
+    setRefineError(session.refineError);
+    if (session.result?.ok) saveStoredScreen(session.result);
   }
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
@@ -147,7 +165,11 @@ export default function HomePage() {
     <main className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6 sm:py-8">
       <div className="grid gap-5 lg:grid-cols-[minmax(0,330px)_minmax(0,1fr)] lg:items-start lg:gap-6">
         <aside aria-label="Seus dados financeiros" className="lg:sticky lg:top-20">
-          <DataPanel transactions={transactions} onClear={handleDataCleared} />
+          <DataPanel
+            transactions={transactions}
+            onClear={handleDataCleared}
+            onUndoClear={handleUndoClear}
+          />
         </aside>
 
         <div className="min-w-0 space-y-4">

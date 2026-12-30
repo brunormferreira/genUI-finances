@@ -35,6 +35,7 @@ type UndoAction = {
   previous: Transaction[];
   /** Referência do store logo após a ação; se mudar, o desfazer expira. */
   after: Transaction[];
+  source: 'seed' | 'clear';
 };
 
 const toggleClass =
@@ -74,10 +75,13 @@ function Stat({
 export function DataPanel({
   transactions,
   onClear,
+  onUndoClear,
 }: {
   transactions: Transaction[];
   /** Chamado ao limpar os dados, para a página voltar ao estado inicial. */
   onClear?: () => void;
+  /** Chamado ao desfazer um Limpar, para restaurar a sessão anterior. */
+  onUndoClear?: () => void;
 }) {
   const [feedback, setFeedback] = useState<Feedback | null>(null);
   const [undo, setUndo] = useState<UndoAction | null>(null);
@@ -103,7 +107,7 @@ export function DataPanel({
     const count = loadSeedTransactions();
 
     if (previous.length > 0) {
-      setUndo({ previous, after: getTransactionsSnapshot() });
+      setUndo({ previous, after: getTransactionsSnapshot(), source: 'seed' });
     } else {
       setUndo(null);
     }
@@ -120,7 +124,7 @@ export function DataPanel({
   function handleClear() {
     const previous = getTransactionsSnapshot();
     clearTransactions();
-    setUndo({ previous, after: getTransactionsSnapshot() });
+    setUndo({ previous, after: getTransactionsSnapshot(), source: 'clear' });
     onClear?.();
     setFeedback({
       type: 'success',
@@ -130,8 +134,10 @@ export function DataPanel({
 
   function handleUndo() {
     if (!canUndo || !undo) return;
-    replaceTransactions(undo.previous);
+    const undone = undo;
+    replaceTransactions(undone.previous);
     setUndo(null);
+    if (undone.source === 'clear') onUndoClear?.();
     setFeedback({
       type: 'success',
       message: 'Ação desfeita: seus dados anteriores foram restaurados.',
